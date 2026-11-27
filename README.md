@@ -1,6 +1,6 @@
 # Academic-Bilin
 
-**项目功能: arxiv论文的Typst中英双语对照 Skill **
+** 项目功能: arxiv论文的Typst中英双语对照 Skill **
 
 ## 为什么用 Academic-Bilin？
 
