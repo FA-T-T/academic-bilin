@@ -1,0 +1,41 @@
+# Shared configuration. Lengths are numeric points/mm, never executable strings.
+[document]
+kind = "note" # note, book, report, journal, slides, talk, patent, bilingual
+backend = "builtin" # builtin, ilm, ieee, ams, touying
+title = "Untitled study"
+subtitle = ""
+authors = []
+lang = "en" # Starter metadata; set to the document's actual language.
+date = "" # Explicit display date; empty hides it.
+abstract = ""
+keywords = []
+toc = false
+
+[style]
+accent = "222222"
+background = "FFFFFF"
+body_pt = 11
+leading_em = 0.75
+spacing_em = 0.8
+indent_em = 2
+heading_numbering = "1.1"
+equation_numbering = "(1)"
+
+[page]
+paper = "a4"
+margin_mm = 24
+columns = 1
+
+[fonts]
+body = ["New Computer Modern"]
+cjk = ["Noto Serif CJK SC", "Source Han Serif SC", "SimSun", "Microsoft YaHei", "Songti SC", "PingFang SC"]
+heading = ["New Computer Modern"]
+mono = ["DejaVu Sans Mono", "Consolas", "Menlo"]
+math = ["New Computer Modern Math"]
+paths = []
+
+[slides]
+width_mm = 320
+height_mm = 180
+body_pt = 22
+aspect_ratio = "16-9" # Touying: 16-9 or 4-3
