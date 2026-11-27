@@ -1,6 +1,6 @@
 # Academic-Bilin
 
-arxiv论文的Typst中英双语对照 Skill
+** 项目功能: arxiv论文的Typst中英双语对照 Skill **
 
 ## 为什么用 Academic-Bilin？
 
@@ -11,12 +11,6 @@ arxiv论文的Typst中英双语对照 Skill
 - **想要真正“看懂 + 学进去”**：
   - **双语对照是最实用的形态**：中英文逐段精准对齐、版面干净不拥挤。你可以借助中文快速抓住论文思路，同时随时对照英文原句核对关键表述、积累专业词汇和地道写法。
   - **循序渐进**：用双语版精读完一遍、彻底理解方法与推导后，可以直接打开自动生成的**纯英文版**再通读一遍巩固记忆。
-
-
-
-如果你觉得对你有用, 可以请我喝一杯咖啡.
-
-<img src="./assets/chongzhi.png" alt="chongzhi" style="zoom:15%;" />
 
 ---
 
@@ -160,6 +154,3 @@ typst compile --root "<project>" --input mode=zh        "<project>/main.typ" "<p
 - [scripts/workflow.py](scripts/workflow.py) — 项目脚手架初始化脚本
 - [assets/bilingual/bilingual-style.typ](assets/bilingual/bilingual-style.typ) — 双语 / 三模式核心样式模板
 - [references/](references/) — 翻译规范、配置与字体指南、模板 API、Typst 数学与常用包速查
-
-
-
