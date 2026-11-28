@@ -4,7 +4,7 @@ description: Translate English academic papers (arXiv LaTeX sources or PDFs) int
 ---
 # Academic Bilingual Translation (`academic-bilin`)
 
-Build modular Typst projects from English academic papers (preferring official arXiv TeX sources over PDF extraction) so one source tree compiles into a 58:42 side-by-side bilingual PDF, an English-only PDF, or a Chinese-only PDF.
+Build modular Typst projects from English academic papers (preferring official arXiv TeX sources over PDF extraction) so one source tree compiles into a 58:42 side-by-side bilingual PDF (defaulting to one auto-height continuous page per section), an English-only portrait A4 PDF, or a Chinese-only portrait A4 PDF.
 
 ## Toolchain and Cross-Platform Auto-Setup
 
@@ -31,6 +31,11 @@ typst compile --root "<project>" --input mode=en        "<project>/main.typ" "<p
 typst compile --root "<project>" --input mode=zh        "<project>/main.typ" "<project>/export/out_zh.pdf"
 ```
 
+## Page Layout Modes (`bilingual-style.typ`)
+
+- **Bilingual Default (`page_mode=section`)**: Uses `width: 297mm, height: auto` with an automatic `pagebreak(weak: true)` before every level-2 section heading after the first (so Page 1 holds Title + Abstract + Section 1, and each subsequent section / References gets its own adaptive-height page—eliminating mid-section figure page breaks and empty page tails).
+- **Optional CLI Overrides**: Pass `--input page_mode=single` for a single continuous scrolling bilingual page, or `--input page_mode=a4` for classic fixed landscape A4 pagination. Monolingual `en` and `zh` modes always default to portrait A4.
+
 ## References and Bundled Assets (Relative Paths)
 
 - Guides:
@@ -39,8 +44,31 @@ typst compile --root "<project>" --input mode=zh        "<project>/main.typ" "<p
   - [references/configuration.md](references/configuration.md) — `config.toml` schema and cross-platform fonts
   - [references/template.md](references/template.md) — `bilingual-style.typ` helper API
   - [references/math.md](references/math.md) — native Typst math traps and idioms
-- Typst packages: [references/libraries.md](references/libraries.md) (`equate`, `mitex`, `ctheorems`, `physica`, `cetz`, `fletcher` under `references/libraries/`)
+- Typst packages: [references/libraries.md](references/libraries.md) (`cuti`, `equate`, `mitex`, `ctheorems`, `physica`, `cetz`, `fletcher` under `references/libraries/`)
 - Bundled assets: `assets/bilingual/bilingual-style.typ`, `assets/bilingual/main.typ`, `assets/config.toml`, `scripts/setup_env.sh`, `scripts/setup_env.ps1`, `scripts/workflow.py`
+
+## Cross-Platform Font Configuration (`config.toml` & `bilingual-style.typ`)
+
+Always configure cross-platform font fallback chains in `config.toml` covering macOS, Windows, and Linux:
+
+```toml
+[fonts]
+body = ["New Computer Modern"]
+cjk = ["Songti SC", "SimSun", "Noto Serif CJK SC"]
+cjk_emph = ["Kaiti SC", "STKaiti", "KaiTi", "FandolKai"]
+cjk_heading = ["Heiti SC", "PingFang SC", "SimHei", "Noto Sans CJK SC"]
+heading = ["New Computer Modern"]
+mono = ["Menlo", "Consolas", "DejaVu Sans Mono"]
+math = ["New Computer Modern Math"]
+paths = []
+```
+
+- **Windows**: `SimSun` (body), `KaiTi` (Chinese `_emph_`), `SimHei` (Chinese headings), `Consolas` (monospace).
+- **macOS**: `Songti SC` (body), `Kaiti SC` / `STKaiti` (Chinese `_emph_`), `Heiti SC` / `PingFang SC` (Chinese headings), `Menlo` (monospace).
+- In `bilingual-style.typ`, wire `cjk_heading` into `show heading`:
+  `let heading-cjk = config.fonts.at("cjk_heading", default: ("Heiti SC", "PingFang SC", "SimHei", "Microsoft YaHei", "Noto Sans CJK SC"))`
+  `show heading: set text(font: config.fonts.heading + heading-cjk, fill: c-primary, hyphenate: false)`
+- Typst `unknown font family` warnings for fallback entries belonging to other OSes are benign as long as the active OS's font resolves cleanly.
 
 ## Translation Rules
 
@@ -55,7 +83,7 @@ typst compile --root "<project>" --input mode=zh        "<project>/main.typ" "<p
 ```text
 <project>/
 ├── main.typ                 # Reads --input mode=bilingual|en|zh and includes sections/*
-├── bilingual-style.typ      # Mode-aware 58:42 justified reader, figure scaling, helpers
+├── bilingual-style.typ      # Mode-aware 58:42 reader, per-section auto-height pages, compact figures
 ├── config.toml              # Title, subtitle (Chinese title), authors, CJK/math fonts
 ├── glossary.toml            # Frozen terminology table shared across sections
 ├── template/                # Typst typography helper imported by bilingual-style.typ
@@ -69,15 +97,16 @@ typst compile --root "<project>" --input mode=zh        "<project>/main.typ" "<p
 
 1. **Source Extraction**: Fetch matching arXiv TeX (`https://arxiv.org/src/<id>`), convert vector PDF figures to SVG, freeze `glossary.toml`, and write `content/en/*.typ`, `sections/*.typ`, and clickable bibliography `sections/references.typ`.
 2. **Translation**: Produce `content/zh/*.typ` from `content/en/*.typ` and `glossary.toml` (dispatching parallel subagents when local file access is shared), keeping dictionary keys and cross-reference links identical.
-3. **Compile-Time Verification**: Every `sections/*.typ` MUST call `#check-keys(en, zh, section: "<sec>")` right after importing `en` and `zh`. Zero errors/warnings across all three `typst compile` modes with all `#check-keys` assertions passing is the completion criterion—no PDF rasterization or visual inspection is required.
+3. **Compile-Time Verification**: Every `sections/*.typ` MUST call `#check-keys(en, zh, section: "<sec>")` right after importing `en` and `zh`. Zero errors (and zero non-font-fallback warnings) across all three `typst compile` modes with all `#check-keys` assertions passing is the completion criterion.
 
 ## Figures, Tables, and Cross-References
 
-- **Source-Aware Figure Scaling**: Pass `source-layout` to `#shared-object(...)`:
-  - `"two-col-single"` (115 mm bilingual / 95 mm mono) — single-column figure from a 2-column paper
-  - `"wrap"` (105 mm bilingual / 90 mm mono) — narrow/wrapfigure
-  - `"single-col-full"` (190 mm bilingual / 100% mono) — full-width figure from a 1-column paper
-  - `"two-col-span"` (225 mm bilingual / 100% mono) — spanning `figure*`
-  - `"wide"` (100%) or `source-width` / `max-width` — wide multi-panel or custom width
-- **Spacing**: `1.15em` above and below figures, compact tables, and native breakable long tables (`#long-table-caption` with `sticky: true` + repeating `table.header`).
+- **Compact Source-Aware Width + Height-Clamping**: Pass `source-layout` (and optional `max-height`) to `#shared-object(...)`:
+  - `"two-col-single"` (98 mm bilingual / 85 mm mono) — single-column figure from a 2-column paper
+  - `"wrap"` (88 mm bilingual / 75 mm mono) — narrow/wrapfigure
+  - `"single-col-full"` (145 mm bilingual / 135 mm mono) — full-width figure from a 1-column paper
+  - `"two-col-span"` (170 mm bilingual / 150 mm mono) — spanning `figure*`
+  - `"wide"` (195 mm bilingual / 100% mono) or `source-width` / `max-width` — wide multi-panel or custom width
+  - **Height-Clamping in `shared-object`**: Default `soft-max-h` is `76mm` (bilingual) / `95mm` (mono), overridable via `max-height`, keeping figures compact and proportional. In fixed A4 mode (`page_mode=a4`), `shared-object` also clamps against the remaining page budget (`158mm - cap-h` bilingual / `246mm - cap-h` mono) so figures never overlap footers.
+- **Spacing**: `0.8em` above and below figures (`4pt` frame inset), compact tables, and native breakable long tables (`#long-table-caption` with `sticky: true` + repeating `table.header`).
 - **Complete Clickable Cross-References**: Anchor every section (`<sec-*>`, `<app-*>`), equation (`<eq-*>`), figure (`<fig-*>`), table (`<tab-*>`), theorem environment (`<thm-*>`, `<lem-*>`, `<def-*>`, `<prop-*>`), and bibliography entry (`<ref-1>`–`<ref-N>`). Use `#link(<label>)[...]` for internal refs and `#cites(1, 2)` for numeric citations in both English and Chinese content.

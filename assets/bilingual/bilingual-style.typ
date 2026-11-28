@@ -1,6 +1,9 @@
 // ============================================================================
-// Academic Bilingual Reader Style (v2: EN/ZH Content Split + 3-Mode Switching)
-// Modes via CLI: --input mode=bilingual (default) | mode=en | mode=zh
+// Academic Bilingual Reader Style (v3: EN/ZH Content Split + 3-Mode Switching
+//   + Per-Section Auto-Height Bilingual Pages & Compact Figure Sizing)
+// Modes via CLI:
+//   --input mode=bilingual (default) | mode=en | mode=zh
+//   --input page_mode=section (bilingual default) | single | a4
 // Compatible with workflow.py init --kind bilingual & typst compile
 // ============================================================================
 #import "template/theme.typ": typography
@@ -9,8 +12,9 @@
 // Cross-platform KaiTi fallback chain for Chinese emphasis (_..._)
 #let cjk-kai-fonts = ("Kaiti SC", "STKaiti", "KaiTi", "FandolKai", "LXGW WenKai", "AR PL UKai CN")
 
-// Active render mode state ("bilingual", "en", or "zh")
+// Active render mode ("bilingual", "en", or "zh") and page mode ("section", "single", or "a4")
 #let render-mode = state("bilin-mode", "bilingual")
+#let page-layout-mode = state("bilin-page-mode", "section")
 
 // Academic color palette
 #let c-primary = rgb("#1b365d")    // Navy (headings, rules, theorem accent)
@@ -143,11 +147,11 @@
     width: 100%,
     breakable: false,
     sticky: true,
-    above: 1.15em,
-    below: 0.45em,
+    above: 0.9em,
+    below: 0.4em,
   )[
-    #set text(size: 0.88em, fill: rgb("#334155"))
-    #set par(first-line-indent: 0pt, justify: true, spacing: 0.28em)
+    #set text(size: 0.86em, fill: rgb("#334155"))
+    #set par(first-line-indent: 0pt, justify: true, spacing: 0.25em)
     #if m == "en" {
       text(lang: "en", hyphenate: true, en-caption)
     } else if m == "zh" {
@@ -185,7 +189,7 @@
 
 // Appendix transition banner
 #let appendix-banner() = {
-  pagebreak()
+  pagebreak(weak: true)
   block(
     width: 100%,
     fill: c-primary,
@@ -200,7 +204,7 @@
   )
 }
 
-// Resolve proportional figure width for landscape (bilingual, ~267mm) vs portrait (en/zh, ~174mm)
+// Resolve compact proportional figure width for landscape (bilingual, ~267mm) vs portrait (en/zh, ~174mm)
 #let resolve-object-width(
   mode: "bilingual",
   kind: image,
@@ -212,27 +216,27 @@
   if max-width != none {
     max-width
   } else if source-layout == "two-col-single" {
-    if is-mono { 95mm } else { 115mm }
+    if is-mono { 85mm } else { 98mm }
   } else if source-layout == "wrap" {
-    if is-mono { 90mm } else { 105mm }
+    if is-mono { 75mm } else { 88mm }
   } else if source-layout == "single-col-full" {
-    if is-mono { 100% } else { 190mm }
+    if is-mono { 135mm } else { 145mm }
   } else if source-layout == "two-col-span" {
-    if is-mono { 100% } else { 225mm }
+    if is-mono { 150mm } else { 170mm }
   } else if source-layout == "wide" {
-    100%
+    if is-mono { 100% } else { 195mm }
   } else if source-width != none {
-    let cap-max = if is-mono { 170mm } else { 240mm }
-    let scaled = source-width * (if is-mono { 1.05 } else { 1.25 })
-    if scaled < 85mm { 85mm } else if scaled > cap-max { cap-max } else { scaled }
+    let cap-max = if is-mono { 150mm } else { 185mm }
+    let scaled = source-width * (if is-mono { 0.95 } else { 1.05 })
+    if scaled < 70mm { 70mm } else if scaled > cap-max { cap-max } else { scaled }
   } else if kind == table {
     100%
   } else {
-    if is-mono { 100% } else { 190mm }
+    if is-mono { 135mm } else { 145mm }
   }
 }
 
-// Mode-aware shared figure/table wrapper
+// Mode-aware shared figure/table wrapper with compact height-clamping (anti-overflow)
 #let shared-object(
   en-caption,
   zh-caption,
@@ -242,8 +246,12 @@
   source-layout: "auto",
   source-width: none,
   max-width: none,
+  max-height: none,
 ) = context {
   let m = render-mode.get()
+  let pm = page-layout-mode.get()
+  let is-mono = m != "bilingual"
+  let is-auto-height = pm != "a4"
   set figure.caption(position: if above { top } else { bottom })
   let target-width = resolve-object-width(
     mode: m,
@@ -254,7 +262,7 @@
   )
   let cap = [
     #set align(left)
-    #set par(first-line-indent: 0pt, justify: true, spacing: 0.3em)
+    #set par(first-line-indent: 0pt, justify: true, spacing: 0.25em)
     #if m == "en" {
       text(lang: "en", hyphenate: true, en-caption)
     } else if m == "zh" {
@@ -265,73 +273,126 @@
       text(lang: "zh", region: "CN", zh-caption)
     }
   ]
-  let wrapped-body = if kind == image {
-    align(center, block(
-      width: target-width,
-      stroke: 0.45pt + c-border,
-      radius: 3pt,
-      inset: 7pt,
-      fill: white,
-      body,
-    ))
+  if kind == image {
+    layout(avail => {
+      let pad = 4pt
+      let resolved-w = if type(target-width) == ratio {
+        avail.width * target-width
+      } else if type(target-width) == relative {
+        avail.width * target-width.ratio + target-width.length
+      } else {
+        calc.min(target-width, avail.width)
+      }
+      let inner-w = calc.max(20mm, resolved-w - 2 * pad)
+      let cap-h = measure(width: avail.width, {
+        set text(size: 0.86em)
+        cap
+      }).height
+      let soft-max-h = if max-height != none {
+        max-height
+      } else if is-mono {
+        95mm
+      } else {
+        76mm
+      }
+      let allowed-img-h = if is-auto-height {
+        calc.max(38mm, soft-max-h)
+      } else {
+        let page-budget-h = (if is-mono { 246mm } else { 158mm }) - cap-h
+        calc.max(38mm, calc.min(soft-max-h, page-budget-h))
+      }
+      let probe = measure(block(width: inner-w, body))
+      let final-inner-w = if probe.height > allowed-img-h and probe.height > 0pt {
+        inner-w * (allowed-img-h / probe.height)
+      } else {
+        inner-w
+      }
+      let wrapped-body = align(center, block(
+        width: final-inner-w + 2 * pad,
+        stroke: 0.45pt + c-border,
+        radius: 3pt,
+        inset: pad,
+        fill: white,
+        body,
+      ))
+      figure(wrapped-body, kind: kind, numbering: none, caption: cap)
+    })
   } else {
-    body
+    figure(body, kind: kind, numbering: none, caption: cap)
   }
-  figure(wrapped-body, kind: kind, numbering: none, caption: cap)
 }
 
-// Document reader entry point: auto-selects landscape A4 (bilingual) or portrait A4 (en / zh)
+// Document reader entry point:
+// - bilingual: per-section auto-height pages (width: 297mm, height: auto) by default;
+//              override via --input page_mode=a4 (landscape A4) or --input page_mode=single (1 continuous page)
+// - en / zh:   standard portrait A4 by default
 #let reader(config, mode: "bilingual", body) = {
   let d = config.document
   let active-mode = sys.inputs.at("mode", default: mode)
   let is-bilingual = active-mode == "bilingual"
+  let default-page-mode = if is-bilingual {
+    config.page.at("bilingual_page_mode", default: "section")
+  } else {
+    "a4"
+  }
+  let active-page-mode = sys.inputs.at("page_mode", default: default-page-mode)
+  let is-section-page = is-bilingual and active-page-mode == "section"
+  let is-auto-height = is-bilingual and (active-page-mode == "section" or active-page-mode == "single")
+
   let short-en = if d.title != "" { d.title.split(":").first() } else { "" }
   let short-zh = if d.subtitle != "" { d.subtitle.split("：").first() } else { "" }
-
-  set document(title: if active-mode == "zh" and d.subtitle != "" { d.subtitle } else { d.title }, author: d.authors)
-  set page(
-    paper: config.page.paper,
-    flipped: is-bilingual,
-    margin: (
-      top: config.page.margin_mm * 1mm,
-      bottom: calc.max(config.page.margin_mm - 2, 12) * 1mm,
-      left: calc.max(config.page.margin_mm - 3, 12) * 1mm,
-      right: calc.max(config.page.margin_mm - 3, 12) * 1mm,
-    ),
-    fill: rgb(config.style.background),
-    header: context {
-      if counter(page).get().first() > 1 {
-        set text(size: 7.5pt, fill: c-slate, font: config.fonts.body + config.fonts.cjk)
-        set par(spacing: 0pt)
-        if active-mode == "en" {
-          grid(columns: (1fr, auto), align: (left, right), [#emph(short-en)], [#text(fill: luma(145))[#d.date]])
-        } else if active-mode == "zh" {
-          grid(columns: (1fr, auto), align: (left, right), [#short-zh], [#text(fill: luma(145))[#d.date]])
-        } else {
-          grid(
-            columns: (1fr, auto, 1fr),
-            align: (left, center, right),
-            [#emph(short-en)],
-            if d.date != "" [#text(fill: luma(145))[#d.date]] else [],
-            [#short-zh],
-          )
-        }
-        v(3pt)
-        line(length: 100%, stroke: 0.45pt + c-border)
-      }
-    },
-    footer: context {
+  let page-margin = (
+    top: config.page.margin_mm * 1mm,
+    bottom: calc.max(config.page.margin_mm - 2, 12) * 1mm,
+    left: calc.max(config.page.margin_mm - 3, 12) * 1mm,
+    right: calc.max(config.page.margin_mm - 3, 12) * 1mm,
+  )
+  let page-header = context {
+    if counter(page).get().first() > 1 {
       set text(size: 7.5pt, fill: c-slate, font: config.fonts.body + config.fonts.cjk)
       set par(spacing: 0pt)
-      line(length: 100%, stroke: 0.45pt + c-border)
+      if active-mode == "en" {
+        grid(columns: (1fr, auto), align: (left, right), [#emph(short-en)], [#text(fill: luma(145))[#d.date]])
+      } else if active-mode == "zh" {
+        grid(columns: (1fr, auto), align: (left, right), [#short-zh], [#text(fill: luma(145))[#d.date]])
+      } else {
+        grid(
+          columns: (1fr, auto, 1fr),
+          align: (left, center, right),
+          [#emph(short-en)],
+          if d.date != "" [#text(fill: luma(145))[#d.date]] else [],
+          [#short-zh],
+        )
+      }
       v(3pt)
-      align(center)[#counter(page).display("1 / 1", both: true)]
-    },
+      line(length: 100%, stroke: 0.45pt + c-border)
+    }
+  }
+  let page-footer = context {
+    set text(size: 7.5pt, fill: c-slate, font: config.fonts.body + config.fonts.cjk)
+    set par(spacing: 0pt)
+    line(length: 100%, stroke: 0.45pt + c-border)
+    v(3pt)
+    align(center)[#counter(page).display("1 / 1", both: true)]
+  }
+
+  let page-args = (
+    margin: page-margin,
+    fill: rgb(config.style.background),
+    header: page-header,
+    footer: page-footer,
+  )
+  set document(title: if active-mode == "zh" and d.subtitle != "" { d.subtitle } else { d.title }, author: d.authors)
+  set page(
+    ..page-args,
+    ..(if is-auto-height { (width: 297mm, height: auto) } else { (paper: config.page.paper, flipped: is-bilingual) }),
   )
 
   typography(config, {
     render-mode.update(active-mode)
+    page-layout-mode.update(active-page-mode)
     let kai-fonts = config.fonts.at("cjk_emph", default: cjk-kai-fonts)
+    let heading-cjk = config.fonts.at("cjk_heading", default: ("Heiti SC", "PingFang SC", "SimHei", "Microsoft YaHei", "Noto Sans CJK SC"))
     show: show-cn-fakebold
     show emph: set text(font: config.fonts.body + kai-fonts + config.fonts.cjk)
     // Lock identical line-box metrics for Latin and CJK so both columns share the exact same baseline grid
@@ -339,8 +400,14 @@
     set par(justify: true, first-line-indent: 0pt)
     set heading(numbering: none)
     show heading: set par(justify: false)
-    show heading: set text(font: config.fonts.heading + config.fonts.cjk, fill: c-primary, hyphenate: false)
+    show heading: set text(font: config.fonts.heading + heading-cjk, fill: c-primary, hyphenate: false)
     show heading.where(level: 2): it => {
+      if is-section-page {
+        context if counter("bilin-h2").get().first() > 0 {
+          pagebreak(weak: true)
+        }
+        counter("bilin-h2").step()
+      }
       v(0.45em)
       block(
         width: 100%,
@@ -358,8 +425,8 @@
     }
     show link: set text(fill: c-accent)
     set math.equation(numbering: none)
-    show figure: set block(above: 1.15em, below: 1.15em)
-    show figure.caption: set text(size: 0.88em, fill: rgb("#334155"))
+    show figure: set block(above: 0.8em, below: 0.8em)
+    show figure.caption: set text(size: 0.86em, fill: rgb("#334155"))
     set footnote.entry(
       separator: line(length: 28%, stroke: 0.45pt + c-border),
       clearance: 4pt,
